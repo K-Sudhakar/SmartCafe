@@ -1,6 +1,6 @@
 # TRD: Smart Campus Cafeteria pilot
 
-**Status:** Draft for technical review  
+**Status:** Draft for technical review; implementation stack selected by product owner  
 **Source of truth:** `Smart_Campus_Cafeteria_PRD.md` (including section 4.1 QA acceptance checks)  
 **Scope:** One cafeteria, one lunch counter, one dining area. No ordering or payment.
 
@@ -23,20 +23,20 @@ The repository contains planning documents only. There is no application code, d
 
 ## Proposed design
 
-Build a single responsive web application with server-side API routes and a PostgreSQL database. The server owns authorization, service-hour evaluation, freshness, and wait calculations. The public page receives a computed snapshot; it never calculates freshness from browser time or sends writes. Store instants in UTC, and configure the cafeteria's IANA time zone for service hours and display.
+Build a React frontend and a Python FastAPI backend backed by MySQL. The backend owns authorization, service-hour evaluation, freshness, and wait calculations. The frontend receives a computed snapshot; it never calculates freshness from browser time or sends writes from the public student page. Store instants in UTC, and configure the cafeteria's IANA time zone for service hours and display.
 
-**Proposed implementation stack:** TypeScript, Next.js, PostgreSQL, and a database migration tool. Use OIDC for staff and observer sign-in when the campus identity provider is available. The exact hosting service and identity provider are deployment decisions; adapters should keep those choices outside the status calculation logic.
+**Selected implementation stack:** React for the frontend, Python FastAPI for the backend, MySQL for persistence, and Podman to build and run OCI container images. Use a Python database migration tool such as Alembic. OIDC for staff and observer sign-in remains a proposal if a campus identity provider is available; the exact hosting service and identity provider are deployment decisions.
 
 ## Components and ownership
 
 | Component | Responsibility |
 |---|---|
-| Public status page | Fetch and render one snapshot, show last update times, closed and unavailable states, and a retry action on load failure |
-| Staff page | Set seating, item status, and manual closure; show save success only after server confirmation |
-| Observer page | Record anonymous queue entry, order acceptance, and order-number callout times |
-| Status service | Evaluate schedule and closure, compute independent signals, return one consistent snapshot |
-| Write service | Validate actor role, counter scope, values, and timestamps; persist changes atomically |
-| Database | Store configuration, current menu and staff confirmations, seating checks, closure state, and anonymous wait observations |
+| React public status page | Fetch and render one snapshot, show last update times, closed and unavailable states, and a retry action on load failure |
+| React staff page | Set seating, item status, and manual closure; show save success only after backend confirmation |
+| React observer page | Record anonymous queue entry, order acceptance, and order-number callout times |
+| FastAPI status service | Evaluate schedule and closure, compute independent signals, return one consistent snapshot |
+| FastAPI write service | Validate actor role, counter scope, values, and timestamps; persist changes atomically |
+| MySQL database | Store configuration, current menu and staff confirmations, seating checks, closure state, and anonymous wait observations |
 
 ## Data flow and interfaces
 
@@ -67,7 +67,7 @@ Each status signal uses a typed state (`current`, `unavailable`, or `not_recentl
 | SeatingCheck | Counter ID, busy flag, checkedAt, actor ID; latest check determines seating state |
 | WaitObservation | Random ID, counter ID, queueEnteredAt, orderAcceptedAt optional, calloutAt optional, observer ID, createdAt; enforce timestamp order |
 
-Create schema through versioned migrations. Seed only non-sensitive local demo data. No production menu or service hours are assumed until the pilot counter and schedule are confirmed.
+Create the MySQL schema through versioned Alembic migrations. Seed only non-sensitive local demo data. No production menu or service hours are assumed until the pilot counter and schedule are confirmed.
 
 ## Calculation rules
 
@@ -79,7 +79,7 @@ Create schema through versioned migrations. Seed only non-sensitive local demo d
 
 ## Failure behavior and security
 
-Public API access is read-only. Enforce staff and observer roles server-side on every write; do not rely on hidden UI controls. Use OIDC session cookies with secure, HTTP-only, same-site settings and CSRF protection for writes. Keep credentials and identity-provider configuration in deployment secrets. Never place a staff secret in the QR URL. Validate inputs, bound observation submissions, and rate-limit public reads and writes. Store only the observer identity needed for accountability and no student identifiers.
+Public API access is read-only. Enforce staff and observer roles server-side on every write; do not rely on hidden UI controls. If OIDC is selected, use secure, HTTP-only, same-site session cookies and CSRF protection for writes. Keep credentials and identity-provider configuration in deployment secrets. Never place a staff secret in the QR URL. Validate inputs, bound observation submissions, and rate-limit public reads and writes. Store only the observer identity needed for accountability and no student identifiers.
 
 Database transactions make writes all-or-nothing. Return a non-success response on validation or storage failure. The client retains the last confirmed state and shows a retryable error. If a public fetch fails, show an error and retry action rather than presenting stale values as current. If one signal has no data, keep other current signals visible.
 
@@ -89,14 +89,14 @@ Record request failures, write failures, status computation errors, and the age 
 
 ## Rollout and rollback
 
-Deploy first to a non-production environment with a sample counter and synthetic observations. Verify all six FRs against the PRD. Configure the real counter, hours, staff roles, and menu before the pilot. Put the QR code in place only after a live status check. Roll back application deployment if needed; retain database records, and run schema migrations that support the previous application version until the pilot is stable. Remove the QR sign or replace it with a closed notice during a prolonged outage.
+Build versioned frontend and backend OCI images with Podman, then deploy first to a non-production environment with MySQL, a sample counter, and synthetic observations. Verify all six FRs against the PRD. Configure the real counter, hours, staff roles, and menu before the pilot. Put the QR code in place only after a live status check. Roll back the frontend and backend images if needed; retain database records, and run schema migrations that support the previous backend version until the pilot is stable. Remove the QR sign or replace it with a closed notice during a prolonged outage.
 
 ## Implementation slices
 
-1. **Foundation:** Create app, database schema, migrations, clock abstraction, and pure freshness/range calculation module. Verify boundary times, independent waits, and empty-data behavior with unit tests.
-2. **Protected writes:** Add OIDC integration, roles, staff and observer APIs, validation, and atomic persistence. Verify unauthorized requests, invalid timestamps, failed saves, and role limits.
-3. **Public status:** Add snapshot API and responsive student page. Verify FR-01 through FR-06 end to end, including 375 CSS-pixel layout and independent signal expiry.
-4. **Pilot operations:** Add service-hour configuration, logging, deployment configuration, and a controlled rollout checklist. Verify closed precedence, local time-zone boundaries, retry behavior, and rollback.
+1. **Foundation:** Create the FastAPI project, MySQL schema and Alembic migrations, clock abstraction, and pure freshness/range calculation module. Verify boundary times, independent waits, and empty-data behavior with unit tests.
+2. **Protected writes:** Add authentication integration, roles, staff and observer FastAPI routes, validation, and atomic persistence. Verify unauthorized requests, invalid timestamps, failed saves, and role limits.
+3. **Public status:** Add the FastAPI snapshot route and responsive React student page. Verify FR-01 through FR-06 end to end, including 375 CSS-pixel layout and independent signal expiry.
+4. **Pilot operations:** Add service-hour configuration, logging, Podman image builds, deployment configuration, and a controlled rollout checklist. Verify closed precedence, local time-zone boundaries, retry behavior, and rollback.
 
 ## Test strategy
 
@@ -104,7 +104,7 @@ Use deterministic clocks and a test database for calculations and API tests. Cov
 
 ## Alternatives and decisions
 
-A single web application and relational database fit the one-counter pilot and avoid coordination between multiple services. Min–max ranges follow the selected PRD default; later baseline evidence may support a more stable range method, but that would be a PRD change. OIDC avoids creating a project-specific password system. If campus OIDC is unavailable, choose a managed authentication provider before protected endpoints go live.
+React, FastAPI, MySQL, and Podman are selected by the product owner. Keep the frontend and backend in one repository with separate build contexts and versioned images. Min–max ranges follow the selected PRD default; later baseline evidence may support a more stable range method, but that would be a PRD change. OIDC is still a proposed way to avoid a project-specific password system. If campus OIDC is unavailable, choose a managed authentication provider before protected endpoints go live.
 
 ## Risks and open questions
 
@@ -115,4 +115,4 @@ A single web application and relational database fit the one-counter pilot and a
 
 ## Readiness
 
-**Ready to begin implementation of the foundation and status logic.** Protected writes and production rollout depend on the identity-provider and operational choices above. No product code is authorized by this design document alone.
+**Technical design readiness: 8/10.** The selected stack, component boundaries, data model, API behavior, calculation rules, failure handling, implementation slices, and test approach are documented. Ready to begin implementation of the foundation and public status logic. Protected writes need the identity-provider decision; production rollout needs the hosting and pilot operating details above. This is an editorial readiness assessment, not a measured test result. No product code is authorized by this design document alone.
