@@ -38,7 +38,18 @@ Students have short lunch breaks and can’t tell before walking over how long i
 
 **Pilot freshness rules:** Each wait estimate remains current for 15 minutes after its last update; the order and pickup estimates expire independently. A seating check remains current for 15 minutes. Each item's availability remains current for 30 minutes after staff confirm it; staff should mark an item sold out as soon as they learn it is unavailable. At expiry, show the unavailable or not-recently-confirmed state specified above until a new observation or confirmation is recorded. Show the last update time for each signal.
 
-**Selected pilot defaults:** Each wait estimate requires at least 5 completed observations from the preceding 30 minutes. Show the shortest to longest qualifying duration, rounded to whole minutes; otherwise show that wait as unavailable. Staff mark seating busy when they cannot readily identify an open seat during a dining-area check. Staff mark an item Sold out when a new order cannot be fulfilled, Running low when they expect it may sell out before the next check, and Available otherwise. A staff closure takes effect immediately; reopening during service hours requires an authorized staff action. The detailed QA checks are in `Smart_Campus_Cafeteria_PRD QA.md`.
+**Selected pilot defaults:** Each wait estimate requires at least 5 completed observations from the preceding 30 minutes. Show the shortest to longest qualifying duration, rounded to whole minutes; otherwise show that wait as unavailable. Staff mark seating busy when they cannot readily identify an open seat during a dining-area check. Staff mark an item Sold out when a new order cannot be fulfilled, Running low when they expect it may sell out before the next check, and Available otherwise. A staff closure takes effect immediately; reopening during service hours requires an authorized staff action. The detailed QA checks follow.
+
+## 4.1 QA acceptance checks
+
+| ID | QA pass checks |
+|---|---|
+| FR-01 | A student opens the page from the pilot QR code or direct link on a phone without sign-in. Order wait, pickup wait, seating, and today's menu are visible without horizontal scrolling at a 375 CSS-pixel viewport. The student cannot edit status. |
+| FR-02 | Order wait is a range from queue entry to order acceptance, with its last update time. With fewer than 5 completed observations in the preceding 30 minutes, missing data, or an update more than 15 minutes old, show "Order wait unavailable" rather than a number. |
+| FR-03 | Pickup wait is a separate range from order acceptance to order-number callout, with its last update time. With fewer than 5 completed observations in the preceding 30 minutes, missing data, or an update more than 15 minutes old, show "Pickup wait unavailable" while a valid order estimate stays visible. Short order and long pickup ranges can appear together. |
+| FR-04 | Only authorized staff can set seating busy or not busy after a dining-area check. A successful update appears with its time. After 15 minutes, show "Seating not recently checked". The status does not guarantee a seat. A failed save shows an error and leaves the prior state unchanged. |
+| FR-05 | Today's menu shows each item's confirmed status: Available, Running low, or Sold out, with its update time. After 30 minutes, that item shows "Not recently confirmed". A sold-out update appears on student refresh; other confirmed available items stay visible. A failed save does not appear as successful. |
+| FR-06 | Outside confirmed service hours or after a staff closure, students see "Closed" and no zero-minute wait. Missing or expired data for one signal leaves other current signals visible. A page-load failure shows an error and retry action. A failed staff save shows an error and does not claim success. |
 
 # 5. Pilot plan and readiness
 
